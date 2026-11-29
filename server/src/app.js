@@ -75,7 +75,14 @@ export function createApp() {
   // Serve face-api.js models
   app.use('/models', express.static(path.join(projectRoot, 'server', 'models')));
 
-  if (config.serveUi) app.use(express.static(projectRoot, { index: 'index.html' }));
+  /* Only the three folders index.html loads. Mounting projectRoot instead publishes
+     server/uploads/** (Aadhaar, PAN, resumes) and server/backups/*.dump at a guessable
+     URL, and documents already reach the browser through the authenticated file routes. */
+  if (config.serveUi) {
+    for (const dir of ['js', 'styles', 'img']) {
+      app.use(`/${dir}`, express.static(path.join(projectRoot, dir)));
+    }
+  }
 
   app.use('/api', notFound);
   if (config.serveUi) {
