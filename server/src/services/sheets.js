@@ -25,6 +25,7 @@ export function shapeRow(row) {
     joinedBy: row.joined_by_name ?? null,
     joinedAt: row.joined_at,
     createdAt: row.created_at,
+    priority: row.priority,
   };
 }
 

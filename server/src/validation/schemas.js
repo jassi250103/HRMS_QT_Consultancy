@@ -165,6 +165,8 @@ export const sheetAssign = z.object({
 
 export const sheetStatusUpdate = z.object({ status: z.enum(['open', 'closed']) });
 
+export const sheetRowPriority = z.object({ priority: z.boolean() });
+
 export const sheetEntryUpdate = z.object({
   status: z.enum(['new', 'no_answer', 'interested', 'interviewed', 'not_interested', 'wrong_number']).optional(),
   remarks: z.string().trim().max(1000).optional(),
@@ -178,4 +180,22 @@ export const sheetConvert = z.object({
   hrContact: z.string().trim().max(120).optional(),
   doj: dateOrNull,
   remarks: z.string().trim().max(1000).optional(),
+});
+
+/* ---------- Tasks: the to-do list a manager hands over, closed by the person it was given to ---------- */
+const taskCore = {
+  title: z.string().trim().min(1, 'Title is required').max(160),
+  details: z.string().trim().max(2000).optional(),
+  assignedTo: z.string().uuid().optional(),
+  dueDate: dateOrNull,
+  priority: z.boolean().optional(),
+};
+
+export const taskCreate = z.object({ ...taskCore, assignedTo: z.string().uuid('Pick who does this') });
+
+export const taskUpdate = z.object(taskCore).partial();
+
+export const taskProgress = z.object({
+  status: z.enum(['open', 'done']),
+  note: z.string().trim().max(1000).optional(),
 });

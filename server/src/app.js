@@ -18,6 +18,7 @@ import resignation from './routes/resignation.js';
 import sheets from './routes/sheets.js';
 import staff from './routes/staff.js';
 import targets from './routes/targets.js';
+import tasks from './routes/tasks.js';
 import adminFaceReset from './routes/admin-face-reset.js';
 import { expirePendingLeaves } from './services/leaveAutoExpire.js';
 
@@ -64,6 +65,7 @@ export function createApp() {
   app.use('/api/leave', leave);
   app.use('/api/resignations', resignation);
   app.use('/api/targets', targets);
+  app.use('/api/tasks', tasks);
   app.use('/api/master', master);
   app.use('/api/policy', policy);
   app.use('/api/audit', audit);

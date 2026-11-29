@@ -14,6 +14,7 @@ window.App = window.App || {};
     { match: /^#\/sheets\/new$/, name: 'sheets', page: 'sheetNew', title: 'New Sheet', sub: 'Paste a contact list and assign it', managerOnly: true },
     { match: /^#\/sheets\/(.+)$/, name: 'sheets', page: 'sheetDetail', title: 'Sheet', sub: 'Funnel, recruiter progress and diary', managerOnly: true },
     { match: /^#\/my-calls$/, name: 'my-calls', page: 'myCalls', title: 'My Calls', sub: 'Assigned contacts and call outcomes' },
+    { match: /^#\/tasks$/, name: 'tasks', page: 'tasks', title: 'Tasks', sub: 'Work assigned to you', teamSub: 'Work you assigned and what your line has to do' },
     { match: /^#\/attendance$/, name: 'attendance', page: 'attendance', title: 'Attendance', sub: 'Daily login record for this recruiter', teamSub: 'Team marks waiting on your decision' },
     { match: /^#\/resignation$/, name: 'resignation', page: 'resignation', title: 'Resignation', sub: 'Exit request and release decision', teamSub: 'Team exit filings and release decisions' },
     { match: /^#\/leave$/, name: 'leave', page: 'leave', title: 'Leave', sub: 'Leave requests and decisions', teamSub: 'Team leave requests and decisions' },

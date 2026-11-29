@@ -32,7 +32,7 @@ function withAuth(call, session) {
 }
 
 export async function truncateAll() {
-  await query('TRUNCATE audit_log, recruit_document, recruit, attendance, leave_request, resignation, placement_target, master_item, refresh_session, password_history, staff_account, staff RESTART IDENTITY CASCADE');
+  await query('TRUNCATE audit_log, recruit_document, recruit, attendance, leave_request, resignation, placement_target, task, master_item, refresh_session, password_history, staff_account, staff RESTART IDENTITY CASCADE');
 }
 
 /* Password rules refuse to reuse a recent value, so a test that changed a password cannot change it

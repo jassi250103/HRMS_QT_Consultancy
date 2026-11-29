@@ -277,7 +277,7 @@ window.App = window.App || {};
   pages.sheetDetail = function (container, params) {
     const id = params && params.id;
     let recruiterIdsOnSheet = [];
-    const view = { tab: 'all', q: '', page: 1, more: false };
+    const view = { tab: 'all', q: '', page: 1, more: false, priority: false };
     let lastPayload = null;
     container.innerHTML = `<div class="btn-row"><a class="btn btn--ghost btn--sm" href="#/sheets">${icon('back')} All sheets</a></div>
       <div id="detailHost"></div>`;
@@ -287,8 +287,23 @@ window.App = window.App || {};
     function fetchJson() { return A.api.get(`/sheets/${id}`); }
 
     /* Listeners bind to `host` once — paint() replaces its innerHTML, so delegating here (not inside paint) avoids duplicate handlers. */
-    U.delegate(host, 'click', '[data-row]', (ev, el) => openRowHistory(el.dataset.row));
+    U.delegate(host, 'click', '[data-row]', (ev, el) => {
+      if (ev.target.closest('[data-norow]')) return;
+      openRowHistory(el.dataset.row);
+    });
     U.delegate(host, 'keydown', '[data-row]', (ev, el) => { if (ev.key === 'Enter') openRowHistory(el.dataset.row); });
+    U.delegate(host, 'click', '[data-prio]', (ev, btn) => {
+      ev.stopPropagation();
+      const on = btn.dataset.on === '1';
+      btn.disabled = true;
+      A.api.patch(`/sheets/rows/${btn.dataset.prio}/priority`, { priority: on }).then((result) => {
+        A.ui.toast('success', result.message, on ? 'It now heads every recruiter\'s list.' : 'Back to normal order.');
+        return refresh();
+      }).catch((error) => {
+        A.ui.toast('error', 'Not saved', error.message);
+        if (btn.isConnected) btn.disabled = false;
+      });
+    });
     U.delegate(host, 'click', '[data-act]', (ev, btn) => {
       const act = actions2[btn.dataset.act];
       if (!act) return;
@@ -296,6 +311,12 @@ window.App = window.App || {};
       Promise.resolve(act(btn)).catch((error) => A.ui.toast('error', 'Not saved', error.message)).then(() => { if (btn.isConnected) btn.disabled = false; });
     });
     U.delegate(host, 'click', '[data-tab]', (ev, btn) => { view.tab = btn.dataset.tab; view.page = 1; renderContacts(); });
+    U.delegate(host, 'click', '[data-prio-filter]', (ev, btn) => {
+      view.priority = !view.priority;
+      view.page = 1;
+      btn.classList.toggle('is-on', view.priority);
+      renderContacts();
+    });
     U.delegate(host, 'click', '[data-diary-more]', () => { view.more = !view.more; paint(lastPayload); });
     const onSearch = U.debounce(() => { view.page = 1; renderContacts(); }, 200);
     U.delegate(host, 'input', '#contactSearch', (ev, el) => { view.q = el.value; onSearch(); });
@@ -341,10 +362,13 @@ window.App = window.App || {};
         <section class="card"><div class="card__head"><h3 class="card__title">Contacts</h3><p class="card__sub">Tap a contact to see every call log and the full history</p></div>
           <div class="card__body">
             <div class="tabs tabs--scroll" id="contactTabs" role="tablist" aria-label="Filter contacts"></div>
-            <input class="control" id="contactSearch" type="search" placeholder="Search name, mobile or detail" value="${U.esc(view.q)}" style="margin-top:10px;max-width:320px" aria-label="Search contacts" />
+            <div class="btn-row" style="margin-top:10px;align-items:center">
+              <input class="control" id="contactSearch" type="search" placeholder="Search name, mobile or detail" value="${U.esc(view.q)}" style="max-width:320px" aria-label="Search contacts" />
+              <button class="preset${view.priority ? ' is-on' : ''}" type="button" data-prio-filter>${icon('warning')} Priority only</button>
+            </div>
           </div>
           <div class="card__body card__body--flush"><div class="table-wrap"><table class="data-table">
-            <thead><tr><th>Contact</th><th>Mobile</th><th>Detail</th><th>Outcome per recruiter</th><th>Joined</th></tr></thead>
+            <thead><tr><th>Contact</th><th>Mobile</th><th>Detail</th><th>Priority</th><th>Outcome per recruiter</th><th>Joined</th></tr></thead>
             <tbody id="contactRows"></tbody>
           </table></div><div id="contactPager"></div></div></section>
 
@@ -364,10 +388,17 @@ window.App = window.App || {};
     }
 
     function contactRow(r) {
-      return `<tr class="is-clickable" data-row="${U.esc(r.id)}" tabindex="0">
+      const manageable = lastPayload && lastPayload.item.canManage;
+      const flagged = r.priority
+        ? `<span class="badge badge--priority">${icon('warning')} Priority</span>`
+        : '<span class="cell-muted">—</span>';
+      const toggle = !manageable ? ''
+        : `<button class="link-btn" type="button" data-prio="${U.esc(r.id)}" data-on="${r.priority ? 0 : 1}">${r.priority ? 'Remove' : 'Make priority'}</button>`;
+      return `<tr class="is-clickable${r.priority ? ' row-priority' : ''}" data-row="${U.esc(r.id)}" tabindex="0">
         <td class="cell-name">${U.esc(r.name)}</td>
         <td><a class="link-btn" href="tel:${U.esc(r.mobile)}">${U.esc(r.mobile)}</a></td>
         <td class="cell-muted cell-ellip">${U.esc(r.detail)}</td>
+        <td data-norow>${flagged}${toggle}</td>
         <td>${r.entries.length ? `<div class="entry-chips">${r.entries.map((e) =>
           `<span class="entry-chip ${e.status}"><i></i>${U.esc(e.recruiterName.split(' ')[0])}: ${STATUS_META[e.status].label}</span>`).join('')}</div>` : '<span class="cell-muted">Unassigned</span>'}</td>
         <td>${r.recruitId ? `<a class="link-btn" href="#/recruits/${U.esc(r.recruitId)}">${U.esc(r.recruitCode)}</a><span class="cell-sub">by ${U.esc(r.joinedBy || '—')}</span>` : '<span class="cell-muted">—</span>'}</td>
@@ -378,15 +409,16 @@ window.App = window.App || {};
       const rows = lastPayload.rows;
       const q = view.q.trim().toLowerCase();
       const filtered = rows.filter((r) => {
+        if (view.priority && !r.priority) return false;
         if (view.tab === 'joined') { if (!r.recruitId) return false; }
         else if (view.tab !== 'all' && !r.entries.some((e) => e.status === view.tab)) return false;
         return !q || `${r.name} ${r.mobile} ${r.detail}`.toLowerCase().indexOf(q) !== -1;
-      });
+      }).slice().sort((a, b) => (b.priority ? 1 : 0) - (a.priority ? 1 : 0));
       const per = 25;
       const pageCount = Math.max(1, Math.ceil(filtered.length / per));
       if (view.page > pageCount) view.page = pageCount;
       U.by('contactRows').innerHTML = filtered.slice((view.page - 1) * per, view.page * per).map(contactRow).join('')
-        || '<tr><td colspan="5" class="cell-muted">No contacts match this filter.</td></tr>';
+        || '<tr><td colspan="6" class="cell-muted">No contacts match this filter.</td></tr>';
       U.by('contactTabs').innerHTML = [['all', 'All']].concat(STATUS_ORDER.map((s) => [s, STATUS_META[s].label])).map(([key, label]) => {
         const n = key === 'all' ? rows.length : key === 'joined' ? rows.filter((r) => r.recruitId).length : rows.filter((r) => r.entries.some((e) => e.status === key)).length;
         return `<button class="tab${view.tab === key ? ' is-on' : ''}" type="button" role="tab" aria-selected="${view.tab === key}" data-tab="${key}">${label}<span class="tab__count">${n}</span></button>`;
@@ -395,7 +427,7 @@ window.App = window.App || {};
     }
 
     function labelForAction(action) {
-      return { sheet_created: 'created the sheet', rows_imported: 'imported contacts', assigned: 'assigned a recruiter', status: 'logged a call outcome', remarks: 'updated remarks', joined: 'marked a contact as joined', closed: 'closed the sheet', reopened: 'reopened the sheet' }[action] || action;
+      return { sheet_created: 'created the sheet', rows_imported: 'imported contacts', assigned: 'assigned a recruiter', status: 'logged a call outcome', remarks: 'updated remarks', joined: 'marked a contact as joined', closed: 'closed the sheet', reopened: 'reopened the sheet', priority_on: 'made a contact priority', priority_off: 'removed the priority flag' }[action] || action;
     }
 
     const actions2 = {
@@ -483,7 +515,7 @@ window.App = window.App || {};
   /* ---------- Contact history modal ---------- */
   function openRowHistory(rowId) {
     A.api.get(`/sheets/rows/${rowId}/history`).then((payload) => {
-      const body = `<div class="detail-grid">${[['Contact', payload.item.name], ['Mobile', payload.item.mobile], ['Detail', payload.item.detail || '—'], ['Sheet', payload.item.sheetName]]
+      const body = `<div class="detail-grid">${[['Contact', payload.item.name], ['Mobile', payload.item.mobile], ['Detail', payload.item.detail || '—'], ['Sheet', payload.item.sheetName], ['Priority', payload.item.priority ? 'Yes — call first' : 'No']]
         .map(([k, v]) => `<div class="detail-item"><p class="detail-item__label">${k}</p><p class="detail-item__value">${U.esc(v)}</p></div>`).join('')}</div>
         <div class="section-title">Call log</div>
         ${payload.entries.length ? payload.entries.map((e) => `<div class="entry-row">

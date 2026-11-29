@@ -183,6 +183,28 @@ button.org-card:hover { border-color: var(--brand); }
 .data-table--compact tbody td:first-child { position: static; border-right: none; }
 .data-table--compact tbody tr.att-row--today > td { background: var(--brand-soft); }
 
+/* ============ Task list ============ */
+/* Five narrow columns. The 1000px floor the recruit grid needs would force a horizontal
+   scrollbar on any laptop, and a sticky lead column has nothing to stay stuck to.
+   Below the table breakpoints the shared rules turn this into cards, as elsewhere. */
+.data-table.task-table { min-width: 0; }
+.data-table.task-table th:first-child,
+.data-table.task-table td:first-child { position: static; border-right: none; }
+.data-table.task-table .cell-task { min-width: 190px; }
+.data-table.task-table .cell-task strong { display: block; font-weight: 600; }
+.data-table.task-table col.col-who { width: 138px; }
+.data-table.task-table col.col-due { width: 112px; }
+.data-table.task-table col.col-status { width: 128px; }
+.data-table.task-table col.col-actions { width: 1%; }
+.data-table.task-table th:last-child,
+.data-table.task-table td:last-child { text-align: right; white-space: nowrap; }
+@media (max-width: 1100px) {
+  .data-table.task-table .cell-task { min-width: 150px; }
+  .data-table.task-table col.col-who { width: 120px; }
+  .data-table.task-table col.col-status { width: 112px; }
+  .data-table.task-table col.col-due { width: 100px; }
+}
+
 .att-flag {
   display: inline-flex;
   align-items: center;

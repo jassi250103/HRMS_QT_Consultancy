@@ -30,7 +30,8 @@ try {
   await run(node, ['src/cli/migrate.js', '--reset'], env);
   await run(node, ['src/cli/seed.js', '--force'], env);
   await run(node, ['--test', '--test-concurrency=1', '--test-force-exit', 'test/auth.test.js',
-    'test/recruits.test.js', 'test/approvals.test.js', 'test/config.test.js', 'test/face-geofence.test.js'], env);
+    'test/recruits.test.js', 'test/approvals.test.js', 'test/config.test.js', 'test/face-geofence.test.js',
+    'test/tasks.test.js'], env);
 } catch (error) {
   console.error(`\n${error.message}`);
   console.error(`If the failure is a connection or permission error, create the test database once:`);

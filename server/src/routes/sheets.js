@@ -8,7 +8,7 @@ import {
   ENTRY_STATUSES, canManage, funnelMap, loadSheet, logActivity, normalizeMobile, requireManage,
 } from '../services/sheets.js';
 import {
-  sheetAssign, sheetConvert, sheetCreate, sheetEntryUpdate, sheetRowsAppend, sheetStatusUpdate,
+  sheetAssign, sheetConvert, sheetCreate, sheetEntryUpdate, sheetRowPriority, sheetRowsAppend, sheetStatusUpdate,
 } from '../validation/schemas.js';
 
 const router = Router();
@@ -138,34 +138,62 @@ router.get('/assignable', handler(async (req, res) => {
   res.json({ items });
 }));
 
-/* The recruiter's calling queue: own entries across every sheet, newest sheets first, joined rows last. */
+/* The recruiter's calling queue: own entries across every sheet, priority leads first, joined rows last.
+   Filtering happens here rather than in the browser so the tab counts describe what is on screen. */
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+const WAITING_DAYS = [1, 3, 7, 14];
+
 router.get('/my/entries', handler(async (req, res) => {
-  const filters = ['e.recruiter_id = $1'];
+  const requested = req.query;
   const params = [req.actor.id];
+  const filters = ['e.recruiter_id = $1'];
   const add = (clause, value) => {
     params.push(value);
-    filters.push(clause.replace('?', `$${params.length}`));
+    filters.push(clause.replace(/\?/g, `$${params.length}`));
   };
-  if (req.query.status && ENTRY_STATUSES.includes(req.query.status)) add('e.status = ?', req.query.status);
-  if (req.query.sheet) add('r.sheet_id::text = ?', req.query.sheet);
-  const where = `WHERE ${filters.join(' AND ')}`;
+  if (requested.sheet) add('r.sheet_id::text = ?', requested.sheet);
+  if (requested.active === 'open' || requested.active === 'closed') add('s.status = ?', requested.active);
+  if (requested.priority === '1') filters.push('r.priority');
+  if (DATE_ONLY.test(requested.from || '')) add('r.created_at::date >= ?', requested.from);
+  if (DATE_ONLY.test(requested.to || '')) add('r.created_at::date <= ?', requested.to);
+  if (WAITING_DAYS.includes(Number(requested.waiting))) {
+    add(`e.status_at <= now() - (?::int * interval '1 day')`, Number(requested.waiting));
+  }
+  if (String(requested.q || '').trim()) add('(r.name ILIKE ? OR r.mobile LIKE ? OR r.detail ILIKE ?)', `%${String(requested.q).trim()}%`);
+
+  const where = filters.join(' AND ');
+  const joins = `FROM sheet_entry e JOIN sheet_row r ON r.id = e.row_id JOIN assignment_sheet s ON s.id = r.sheet_id
+     LEFT JOIN recruit rc ON rc.id = r.recruit_id LEFT JOIN staff j ON j.id = r.joined_by`;
+
+  const counts = Object.fromEntries(ENTRY_STATUSES.map((s) => [s, 0]));
+  counts.priority = 0;
+  for (const c of await rows(
+    `SELECT e.status, count(*)::int AS total, count(*) FILTER (WHERE r.priority)::int AS flagged
+     ${joins} WHERE ${where} GROUP BY e.status`,
+    params,
+  )) {
+    counts[c.status] = c.total;
+    counts.priority += c.flagged;
+  }
+
+  let itemWhere = where;
+  if (requested.status && ENTRY_STATUSES.includes(requested.status)) {
+    params.push(requested.status);
+    itemWhere += ` AND e.status = $${params.length}`;
+  }
+  // 'waiting' surfaces the contacts that have gone cold; the default keeps the newest sheet on top.
+  const tail = requested.sort === 'waiting' ? 'e.status_at ASC' : 's.created_at DESC, e.status_at DESC';
 
   const items = await rows(
     `SELECT e.id AS entry_id, e.status, e.remarks, e.status_at, e.updated_at,
-            r.id AS row_id, r.name, r.mobile, r.detail, r.recruit_id,
+            r.id AS row_id, r.name, r.mobile, r.detail, r.recruit_id, r.priority, r.created_at AS added_at,
             rc.code AS recruit_code, j.name AS joined_by_name,
             s.id AS sheet_id, s.name AS sheet_name, s.status AS sheet_status
-     FROM sheet_entry e JOIN sheet_row r ON r.id = e.row_id JOIN assignment_sheet s ON s.id = r.sheet_id
-     LEFT JOIN recruit rc ON rc.id = r.recruit_id LEFT JOIN staff j ON j.id = r.joined_by
-     ${where}
-     ORDER BY (r.recruit_id IS NOT NULL), s.created_at DESC, e.status_at DESC`,
+     ${joins}
+     WHERE ${itemWhere}
+     ORDER BY (r.recruit_id IS NOT NULL), r.priority DESC, ${tail}`,
     params,
   );
-  const counts = Object.fromEntries(ENTRY_STATUSES.map((s) => [s, 0]));
-  for (const c of await rows(
-    'SELECT status, count(*)::int AS total FROM sheet_entry WHERE recruiter_id = $1 GROUP BY status',
-    [req.actor.id],
-  )) counts[c.status] = c.total;
   res.json({
     items: items.map((row) => ({
       entryId: row.entry_id,
@@ -175,6 +203,7 @@ router.get('/my/entries', handler(async (req, res) => {
       row: {
         id: row.row_id, name: row.name, mobile: row.mobile, detail: row.detail,
         recruitId: row.recruit_id, recruitCode: row.recruit_code, joinedBy: row.joined_by_name,
+        priority: row.priority, addedAt: row.added_at,
       },
       sheet: { id: row.sheet_id, name: row.sheet_name, status: row.sheet_status },
     })),
@@ -268,6 +297,7 @@ router.get('/:id', handler(async (req, res) => {
     rows: rowsOut.map((r) => ({
       id: r.id, name: r.name, mobile: r.mobile, detail: r.detail,
       recruitId: r.recruit_id, recruitCode: r.recruit_code, joinedBy: r.joined_by_name, joinedAt: r.joined_at,
+      priority: r.priority, addedAt: r.created_at,
       entries: byRow[r.id] || [],
     })),
     activity: activity.map((a) => ({
@@ -342,21 +372,21 @@ router.delete('/:id', requireRole('hr_admin'), handler(async (req, res) => {
 router.get('/:id/export.csv', handler(async (req, res) => {
   const sheet = await loadSheet(req.params.id, req.scope, req.actor);
   const items = await rows(
-    `SELECT r.name, r.mobile, r.detail, su.name AS recruiter, e.status, e.remarks, e.status_at,
+    `SELECT r.name, r.mobile, r.detail, r.priority, su.name AS recruiter, e.status, e.remarks, e.status_at,
             rc.code AS recruit_code, j.name AS joined_by, r.joined_at
      FROM sheet_row r
      JOIN sheet_entry e ON e.row_id = r.id JOIN staff su ON su.id = e.recruiter_id
      LEFT JOIN recruit rc ON rc.id = r.recruit_id LEFT JOIN staff j ON j.id = r.joined_by
      WHERE r.sheet_id = $1 AND e.recruiter_id = ANY($2::uuid[])
-     ORDER BY r.name, su.name`,
+     ORDER BY r.priority DESC, r.name, su.name`,
     [sheet.id, req.scope],
   );
-  const columns = ['Contact', 'Mobile', 'Detail', 'Recruiter', 'Status', 'Remarks', 'Status on', 'Joined as', 'Joined by', 'Joined on'];
+  const columns = ['Contact', 'Mobile', 'Detail', 'Priority', 'Recruiter', 'Status', 'Remarks', 'Status on', 'Joined as', 'Joined by', 'Joined on'];
   const cell = (value) => `"${String(value ?? '').replace(/"/g, '""')}"`;
   const lines = [columns.map(cell).join(',')];
   for (const row of items) {
     lines.push([
-      row.name, row.mobile, row.detail, row.recruiter, row.status, row.remarks,
+      row.name, row.mobile, row.detail, row.priority ? 'yes' : '', row.recruiter, row.status, row.remarks,
       new Date(row.status_at).toISOString(), row.recruit_code, row.joined_by,
       row.joined_at ? new Date(row.joined_at).toISOString() : '',
     ].map(cell).join(','));
@@ -366,6 +396,31 @@ router.get('/:id/export.csv', handler(async (req, res) => {
   res.setHeader('content-disposition', `attachment; filename="sheet-${safe || sheet.id.slice(0, 8)}.csv"`);
   // Excel on Windows only reads UTF-8 correctly when the file opens with a BOM.
   res.send(`\uFEFF${lines.join('\r\n')}`);
+}));
+
+/* Priority travels with the contact, so flagging it once pushes it up every recruiter's call list. */
+router.patch('/rows/:rowId/priority', requireRole('manager', 'hr_admin'), handler(async (req, res) => {
+  const contact = await one('SELECT * FROM sheet_row WHERE id::text = $1', [req.params.rowId]);
+  if (!contact) throw ApiError.notFound('No such contact');
+  const sheet = await loadSheet(contact.sheet_id, req.scope, req.actor);
+  await requireManage(req.actor, req.scope, sheet);
+  const input = sheetRowPriority.parse(req.body);
+  await transaction(async (client) => {
+    await client.query(
+      'UPDATE sheet_row SET priority = $2, priority_by = $3, priority_at = $4 WHERE id = $1',
+      [contact.id, input.priority, input.priority ? req.actor.id : null, input.priority ? new Date() : null],
+    );
+    await logActivity(client, {
+      sheetId: sheet.id, rowId: contact.id, actor: req.actor,
+      action: input.priority ? 'priority_on' : 'priority_off',
+      detail: `${contact.name}: ${input.priority ? 'call first' : 'back to normal order'}`,
+    });
+    await writeAudit(client, {
+      actor: req.actor, action: 'sheet_row_priority', entity: 'sheet_row', entityId: contact.id,
+      before: { priority: contact.priority }, after: { priority: input.priority }, req,
+    });
+  });
+  res.json({ message: input.priority ? 'Marked as priority' : 'Priority removed' });
 }));
 
 router.patch('/entries/:entryId', handler(async (req, res) => {
@@ -406,7 +461,7 @@ router.get('/rows/:rowId/history', handler(async (req, res) => {
   );
   const activity = await rows('SELECT * FROM sheet_activity WHERE row_id = $1 ORDER BY occurred_at DESC LIMIT 80', [row.id]);
   res.json({
-    item: { id: row.id, name: row.name, mobile: row.mobile, detail: row.detail, sheetName: row.sheet_name },
+    item: { id: row.id, name: row.name, mobile: row.mobile, detail: row.detail, sheetName: row.sheet_name, priority: row.priority },
     entries: entries.map((e) => ({
       entryId: e.id, recruiterId: e.recruiter_id, recruiterName: e.recruiter_name,
       status: e.status, remarks: e.remarks, statusAt: e.status_at,
