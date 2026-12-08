@@ -2,6 +2,9 @@
   "name": "qt-hrms",
   "version": "1.0.0",
   "private": true,
+  "workspaces": [
+    "server"
+  ],
   "description": "QT Consultancy HRMS — Express + PostgreSQL backend serving the static frontend from this directory.",
   "scripts": {
     "start": "node server/src/server.js",
