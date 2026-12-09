@@ -24,6 +24,7 @@ pgdata/
 coverage/
 .nyc_output/
 server/test-results/
+dist/
 *.tmp
 tmp/
 

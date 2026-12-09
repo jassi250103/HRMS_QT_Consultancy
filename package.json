@@ -8,6 +8,7 @@
   "description": "QT Consultancy HRMS — Express + PostgreSQL backend serving the static frontend from this directory.",
   "scripts": {
     "start": "node server/src/server.js",
+    "package:deploy": "node scripts/pack-deploy.mjs",
     "migrate": "node server/src/cli/migrate.js",
     "create-admin": "node server/src/cli/create-admin.js"
   }
