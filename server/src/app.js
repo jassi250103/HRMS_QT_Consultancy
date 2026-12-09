@@ -51,6 +51,17 @@ export function createApp() {
   app.use(cookieParser());
   app.use('/api', express.json({ limit: '1mb' }));
 
+  /* Internal tool sitting on recruit PII: no page here should ever reach a search
+     index, including a signed-in URL pasted into a chat. robots.txt alone is not
+     enough — a linked URL still gets indexed without the header. */
+  app.use((_req, res, next) => {
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    next();
+  });
+  app.get('/robots.txt', (_req, res) => {
+    res.type('text/plain').send('User-agent: *\nDisallow: /\n');
+  });
+
   app.get('/api/health', handler(async (_req, res) => {
     const hit = await one('SELECT current_timestamp AS now, current_setting($1) AS version', ['server_version']);
     res.json({ status: 'ok', database: hit.version, time: hit.now });
