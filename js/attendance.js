@@ -236,6 +236,7 @@ window.App = window.App || {};
     const policy = S.policy();
     const hasGeofence = policy.officeLatitude && policy.officeLongitude;
     const hasFaceEnrolled = enrollmentStatus && enrollmentStatus.enrolled;
+    const faceRequired = policy.faceRequired === true;
     
     // Debug: log policy and location status
 
@@ -279,7 +280,7 @@ window.App = window.App || {};
 
       ${hasFaceEnrolled ? `
       <div class="field" style="margin-top:14px">
-        <label class="field__label">Face Verification <span class="req">*</span></label>
+        <label class="field__label">Face Verification ${faceRequired ? '<span class="req">*</span>' : '<span class="badge badge--neutral" style="margin-left:4px">optional</span>'}</label>
         <div id="faceCaptureHost" class="facecam">
           <div class="facecam__stage">
             <video id="attVideo" autoplay playsinline muted></video>
@@ -293,14 +294,22 @@ window.App = window.App || {};
           <button class="btn btn--sm" type="button" id="startAttCameraBtn">${icon('camera')} Start Camera</button>
           <button class="btn btn--sm" type="button" id="attCaptureBtn" style="display:none">${icon('image')} Capture Now</button>
         </div>
-        <span class="field__hint">Your face will be verified against your enrolled template. This prevents proxy attendance. Camera or verification not working? Your manager or HR Admin can mark this day for you.</span>
+        <span class="field__hint">${faceRequired
+          ? 'Your face will be verified against your enrolled template. This prevents proxy attendance. Camera or verification not working? Your manager or HR Admin can mark this day for you.'
+          : 'You can save without capturing your face — your office location is what gets checked. Capturing the face adds a verification record to your attendance.'}</span>
         <span class="field__error"></span>
       </div>
-      ` : `
+      ` : faceRequired ? `
       <div class="alert alert--danger" style="margin:12px 0">
         <div class="alert__body">
           <strong>🔒 Face Enrollment Required:</strong> You must enroll your face before marking attendance. <a href="#/face-enrollment" style="color:var(--brand);text-decoration:underline;font-weight:bold">Enroll Now →</a><br>
           Can't enroll right now? Ask your manager or HR Admin to mark your attendance.
+        </div>
+      </div>
+      ` : `
+      <div class="alert alert--info" style="margin:12px 0">
+        <div class="alert__body">
+          <strong>📍 Location is required, face is not:</strong> you can mark attendance from the office without a face capture. <a href="#/face-enrollment" style="color:var(--brand);text-decoration:underline;font-weight:bold">Enroll your face →</a> to add biometric verification to your records.
         </div>
       </div>
       `}
@@ -344,12 +353,12 @@ window.App = window.App || {};
               A.ui.toast('error', 'Location required', 'You must verify your location is within office premises before marking attendance.');
               return;
             }
-            if (hasFaceEnrolled && !capturedFaceDescriptor) {
-              A.ui.toast('error', 'Face verification required', 'Face capture is mandatory to prevent proxy attendance. Please capture your face.');
+            if (faceRequired && !hasFaceEnrolled) {
+              A.ui.toast('error', 'Face enrollment required', 'You must enroll your face before marking attendance. Go to Face Enrollment page.');
               return;
             }
-            if (!hasFaceEnrolled) {
-              A.ui.toast('error', 'Face enrollment required', 'You must enroll your face before marking attendance. Go to Face Enrollment page.');
+            if (faceRequired && !capturedFaceDescriptor) {
+              A.ui.toast('error', 'Face verification required', 'Face capture is mandatory to prevent proxy attendance. Please capture your face.');
               return;
             }
 
@@ -361,12 +370,6 @@ window.App = window.App || {};
             // Check if already marked today (unless this is replacing an existing mark)
             if (already && status === record.status && login === record.login) {
               A.ui.toast('warning', 'Already marked', `Today is already marked as ${status} at ${login}. Make a different selection to update.`);
-              return;
-            }
-
-            // Validate face capture before proceeding
-            if (!capturedFaceDescriptor) {
-              A.ui.toast('error', 'Face verification required', 'Please click "Capture Face" and verify your identity before saving.');
               return;
             }
 
@@ -391,8 +394,6 @@ window.App = window.App || {};
             }
             if (capturedFaceDescriptor) {
               payload.faceDescriptor = capturedFaceDescriptor;
-            } else {
-              console.warn('[Attendance] No face descriptor captured! capturedFaceDescriptor is:', capturedFaceDescriptor);
             }
             
 

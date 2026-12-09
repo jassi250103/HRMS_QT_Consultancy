@@ -140,6 +140,7 @@ export const policyUpdate = z.object({
   officeLatitude: z.coerce.number().min(-90).max(90).optional().nullable(),
   officeLongitude: z.coerce.number().min(-180).max(180).optional().nullable(),
   geofenceRadiusMeters: z.coerce.number().int().min(10).max(5000).optional().nullable(),
+  faceRequired: z.boolean().optional(),
 });
 
 const sheetRowImport = z.object({

@@ -38,7 +38,7 @@ window.App = window.App || {};
     leaves: [],
     resignations: [],
     master: {},
-    policy: { lateAfter: '09:30', noticeDays: 7, targetDefault: 20, passwordMinLength: 10, maxFailedAttempts: 5, lockMinutes: 15, passwordHistory: 3 },
+    policy: { lateAfter: '09:30', noticeDays: 7, targetDefault: 20, passwordMinLength: 10, maxFailedAttempts: 5, lockMinutes: 15, passwordHistory: 3, faceRequired: false },
     staff: [],
     accounts: {},
     targets: { month: null, items: [], byStaff: {}, self: {}, rollup: {} },

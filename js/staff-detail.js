@@ -237,7 +237,7 @@ window.App = window.App || {};
           title: 'Reset face enrollment',
           tone: 'danger',
           confirmLabel: 'Reset face',
-          message: `Deletes <strong>${U.esc(st.name)}</strong>'s stored face template. They must re-enroll before marking attendance.`,
+          message: `Deletes <strong>${U.esc(st.name)}</strong>'s stored face template. They will need to re-enroll to keep verifying their face with attendance.`,
         }).then((yes) => (yes ? A.api.post(`/admin/face-enrollment/reset/${st.id}`).then((r) => A.ui.toast('success', 'Face enrollment reset', r.message)) : null)));
         if (act === 'delete') {
           return A.ui.confirm({

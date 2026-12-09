@@ -13,6 +13,7 @@ const MAP = {
   office_latitude: 'officeLatitude',
   office_longitude: 'officeLongitude',
   geofence_radius_meters: 'geofenceRadiusMeters',
+  face_required: 'faceRequired',
 };
 
 export async function getPolicy() {
@@ -30,19 +31,19 @@ export async function getPolicy() {
 /* Only the admin endpoints change policy; everything else reads the cached copy. */
 export async function putPolicy(next, client = null) {
   const text = `INSERT INTO policy (id, late_after, notice_days, target_default, password_min_length,
-                    max_failed_attempts, lock_minutes, password_history, office_latitude, office_longitude, geofence_radius_meters, updated_by)
-       VALUES (true, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+                    max_failed_attempts, lock_minutes, password_history, office_latitude, office_longitude, geofence_radius_meters, face_required, updated_by)
+       VALUES (true, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
        ON CONFLICT (id) DO UPDATE SET late_after = EXCLUDED.late_after, notice_days = EXCLUDED.notice_days,
          target_default = EXCLUDED.target_default, password_min_length = EXCLUDED.password_min_length,
          max_failed_attempts = EXCLUDED.max_failed_attempts, lock_minutes = EXCLUDED.lock_minutes,
          password_history = EXCLUDED.password_history, office_latitude = EXCLUDED.office_latitude,
          office_longitude = EXCLUDED.office_longitude, geofence_radius_meters = EXCLUDED.geofence_radius_meters,
-         updated_by = EXCLUDED.updated_by, updated_at = now()
+         face_required = EXCLUDED.face_required, updated_by = EXCLUDED.updated_by, updated_at = now()
        RETURNING *`;
   const params = [next.lateAfter, next.noticeDays, next.targetDefault, next.passwordMinLength,
     next.maxFailedAttempts, next.lockMinutes, next.passwordHistory,
     next.officeLatitude || null, next.officeLongitude || null, next.geofenceRadiusMeters || null,
-    next.updatedBy];
+    next.faceRequired === true, next.updatedBy];
   const result = client ? await client.query(text, params) : await query(text, params);
   cached = null;
   return result.rows[0];

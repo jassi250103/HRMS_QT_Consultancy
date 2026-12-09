@@ -71,7 +71,7 @@ window.App = window.App || {};
           <p class="card__sub" style="margin-top:8px"><strong>Note:</strong> Face enrollment cannot be changed without HR admin approval for security reasons.</p>
         </div>
       </section>`;
-    } else {
+    } else if (A.state.policy().faceRequired === true) {
       return `<section class="card" style="border-left:4px solid var(--warning)">
         <div class="card__head">
           <div><h3 class="card__title">${uiIcon('user-x')} Face Enrollment Required</h3><p class="card__sub">Mandatory for attendance marking</p></div>
@@ -80,6 +80,16 @@ window.App = window.App || {};
         <div class="card__body">
           <p>You need to enroll your face to mark attendance. This is a one-time setup that enables secure biometric attendance marking.</p>
           <p class="card__sub" style="margin-top:8px">⚠️ Without face enrollment, you cannot mark attendance (present, absent, or leave).</p>
+        </div>
+      </section>`;
+    } else {
+      return `<section class="card">
+        <div class="card__head">
+          <div><h3 class="card__title">${uiIcon('user-x')} Face Not Enrolled</h3><p class="card__sub">Optional — attendance needs your office location</p></div>
+          <a class="btn" href="#/face-enrollment">${uiIcon('camera')} Enroll</a>
+        </div>
+        <div class="card__body">
+          <p>You can mark attendance from the office without a face template. Enrolling adds biometric verification to your records and is required if HR turns face verification on.</p>
         </div>
       </section>`;
     }

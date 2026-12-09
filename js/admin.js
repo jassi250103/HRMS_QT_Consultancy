@@ -750,7 +750,7 @@ window.App = window.App || {};
             </div>
             <div class="field field--full" style="margin-top:8px;border-top:1px solid var(--border);padding-top:16px">
               <h4 style="margin-bottom:12px;font-size:14px">Geofenced Attendance</h4>
-              <p class="card__sub" style="margin-bottom:16px">Require employees to be within a specific radius of the office to mark attendance. Face verification is also required.</p>
+              <p class="card__sub" style="margin-bottom:16px">Require employees to be within a specific radius of the office to mark attendance. Office location stays required for every self-mark; face verification below is a separate switch.</p>
             </div>
             <div class="field" data-field="officeLatitude">
               <label class="field__label" for="pol-lat">Office Latitude</label>
@@ -771,6 +771,14 @@ window.App = window.App || {};
               <label class="field__label" for="pol-radius">Geofence Radius (meters)</label>
               <input class="control" id="pol-radius" type="number" min="10" max="5000" value="${p.geofenceRadiusMeters || 100}" />
               <span class="field__hint">Employees must be within this distance from the office to mark attendance (10-5000m).</span>
+              <span class="field__error"></span>
+            </div>
+            <div class="field field--full" data-field="faceRequired">
+              <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:var(--text-2)">
+                <input type="checkbox" id="pol-face-required" style="width:16px;height:16px;accent-color:var(--brand)" ${p.faceRequired === true ? 'checked' : ''} />
+                Require face verification for self-marked attendance
+              </label>
+              <span class="field__hint">Off by default: on a deployed device the camera path fails often enough to lock recruiters out of marking attendance. With it off, a captured face is still verified and recorded — it just never blocks the save. Office location stays required either way.</span>
               <span class="field__error"></span>
             </div>
             <div class="field field--full">
@@ -813,7 +821,7 @@ window.App = window.App || {};
 
     form.addEventListener('submit', (ev) => {
       ev.preventDefault();
-      ['lateAfter', 'noticeDays', 'targetDefault', 'passwordMinLength', 'maxFailedAttempts', 'lockMinutes', 'passwordHistory', 'officeLatitude', 'officeLongitude', 'geofenceRadiusMeters'].forEach((key) => {
+      ['lateAfter', 'noticeDays', 'targetDefault', 'passwordMinLength', 'maxFailedAttempts', 'lockMinutes', 'passwordHistory', 'officeLatitude', 'officeLongitude', 'geofenceRadiusMeters', 'faceRequired'].forEach((key) => {
         const field = form.querySelector(`[data-field="${key}"]`);
         if (field) field.classList.remove('has-error');
       });
@@ -846,6 +854,7 @@ window.App = window.App || {};
         officeLatitude: latValue,
         officeLongitude: lngValue,
         geofenceRadiusMeters: parseInt(U.by('pol-radius').value, 10) || 100,
+        faceRequired: U.by('pol-face-required').checked,
       })
         .then((result) => {
           if (result.error) {

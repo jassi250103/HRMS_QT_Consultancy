@@ -1,14 +1,22 @@
 import assert from 'node:assert/strict';
 import { before, test } from 'node:test';
 import { query } from '../src/db.js';
+import { getPolicy, putPolicy } from '../src/services/policy.js';
 import { api, guardFields, loginAs, OFFICE, prepareAttendanceGuards, syntheticDescriptor, useDatabase } from './helpers.js';
 
 useDatabase();
 
 const today = () => new Date().toISOString().slice(0, 10);
 
+async function setFaceRequired(faceRequired) {
+  await putPolicy({ ...(await getPolicy()), faceRequired });
+}
+
 before(async () => {
   await prepareAttendanceGuards();
+  /* The shipped default is optional; these tests describe the strict mode an admin can switch
+     on, so turn it on explicitly instead of relying on the migration default. */
+  await setFaceRequired(true);
   await query('DELETE FROM attendance WHERE work_date = $1', [today()]);
 });
 
@@ -169,4 +177,51 @@ test('only an admin can remove a face enrollment', async () => {
   assert.equal(cleared.body.enrolled, false);
 
   await enrollFace('vikram.desai', [syntheticDescriptor(0)]);
+});
+
+/* Last so it leaves the database on the shipped default instead of the strict mode above. */
+test('with face optional a face-less self-mark saves, but the location guard still applies', async () => {
+  await setFaceRequired(false);
+  try {
+    const ananya = await loginAs('ananya.rao');
+
+    const noLocation = await api(ananya).post('/api/attendance').send({
+      workDate: today(), status: 'present', loginTime: '09:10',
+    });
+    assert.equal(noLocation.status, 400, 'location stays mandatory without a face capture');
+    assert.match(noLocation.body.error.message, /location/i);
+
+    const outside = await api(ananya).post('/api/attendance').send({
+      workDate: today(), status: 'present', loginTime: '09:10',
+      latitude: OFFICE.latitude + 0.05, longitude: OFFICE.longitude,
+    });
+    assert.equal(outside.status, 403);
+    assert.match(outside.body.error.message, /outside office geofence/i);
+
+    const saved = await api(ananya).post('/api/attendance').send({
+      workDate: today(), status: 'present', loginTime: '09:10',
+      latitude: OFFICE.latitude, longitude: OFFICE.longitude,
+    });
+    assert.equal(saved.status, 201);
+    assert.equal(saved.body.item.faceVerified, false);
+
+    const wrongFace = await api(ananya).post('/api/attendance').send({
+      workDate: today(), status: 'present', loginTime: '09:10',
+      latitude: OFFICE.latitude, longitude: OFFICE.longitude,
+      faceDescriptor: syntheticDescriptor(42),
+    });
+    assert.equal(wrongFace.status, 201, 'a non-matching face is recorded instead of blocking the mark');
+    assert.equal(wrongFace.body.item.faceVerified, false);
+
+    const unenrolled = await clearFace('vikram.desai').then(() => loginAs('vikram.desai'));
+    const noTemplate = await api(unenrolled).post('/api/attendance').send({
+      workDate: today(), status: 'present', loginTime: '09:10',
+      latitude: OFFICE.latitude, longitude: OFFICE.longitude,
+      faceDescriptor: syntheticDescriptor(0),
+    });
+    assert.equal(noTemplate.status, 201, 'a missing enrollment is a hint, not a wall');
+    await enrollFace('vikram.desai', [syntheticDescriptor(0)]);
+  } finally {
+    await query('DELETE FROM attendance WHERE work_date = $1', [today()]);
+  }
 });

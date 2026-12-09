@@ -130,21 +130,24 @@ router.post('/', handler(async (req, res) => {
     }
   }
 
-  /* Geofence and face verification: MANDATORY for all self attendance marking */
+  /* Location is mandatory for every self Present mark. Face verification is behind
+     policy.faceRequired because a deployed browser fails to produce a descriptor often
+     enough (camera permissions, model download, non-localhost contexts) that requiring it
+     blocks attendance entirely. Whatever the mode, face_verified records what actually
+     happened so the audit trail stays honest. */
   let distanceMeters = null;
   let faceVerified = false;
 
   if (staffId === req.actor.id) {
-    // MANDATORY: Check geofence - must be within office radius (for present status only)
     if (input.status === 'present') {
       if (!policy.officeLatitude || !policy.officeLongitude) {
         throw ApiError.badRequest('Office location not configured. Contact HR admin to set up geofence.');
       }
-      
+
       if (!input.latitude || !input.longitude) {
         throw ApiError.badRequest('Location access required. Please enable location services and try again.');
       }
-      
+
       const geoCheck = isInGeofence(input.latitude, input.longitude, policy);
       if (!geoCheck.inside) {
         throw ApiError.forbidden(
@@ -154,26 +157,29 @@ router.post('/', handler(async (req, res) => {
       distanceMeters = geoCheck.distance;
     }
 
-    // MANDATORY: Face verification required for ALL attendance marking (present/absent/leave)
-    const staffRow = await one('SELECT face_embedding FROM staff WHERE id = $1', [staffId]);
-    if (!staffRow.face_embedding) {
-      throw ApiError.forbidden('Face not enrolled. Please enroll your face in Face Enrollment page before marking attendance.');
-    }
-    
     if (!input.faceDescriptor) {
-      throw ApiError.badRequest('Face capture required. Please allow camera access and capture your face for verification.');
-    }
-    
-    try {
-      const result = verifyFace(staffRow.face_embedding, input.faceDescriptor);
-      if (!result.verified) {
-        throw ApiError.forbidden(result.message);
+      if (policy.faceRequired) {
+        throw ApiError.badRequest('Face capture required. Please allow camera access and capture your face for verification.');
       }
-      faceVerified = true;
-    } catch (error) {
-      if (error instanceof ApiError) throw error;
-      console.error('[Face Verification] Error:', error);
-      throw ApiError.internal('Face verification service unavailable. Please try again later.');
+    } else {
+      try {
+        const staffRow = await one('SELECT face_embedding FROM staff WHERE id = $1', [staffId]);
+        if (!staffRow.face_embedding) {
+          if (policy.faceRequired) {
+            throw ApiError.forbidden('Face not enrolled. Please enroll your face in Face Enrollment page before marking attendance.');
+          }
+        } else {
+          const result = verifyFace(staffRow.face_embedding, input.faceDescriptor);
+          if (!result.verified && policy.faceRequired) throw ApiError.forbidden(result.message);
+          faceVerified = result.verified;
+        }
+      } catch (error) {
+        if (error instanceof ApiError) throw error;
+        console.error('[Face Verification] Error:', error);
+        if (policy.faceRequired) {
+          throw ApiError.internal('Face verification service unavailable. Please try again later.');
+        }
+      }
     }
   }
 
